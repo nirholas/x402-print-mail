@@ -11,7 +11,7 @@ Paying is irreversible. Before any paid call, show the user the route, price, ne
 
 ## Run the service
 
-From a clone (Node 18+):
+From a clone (Node ^22.20.0 or >=24.5.0):
 
 ```bash
 git clone https://github.com/nirholas/x402-print-mail

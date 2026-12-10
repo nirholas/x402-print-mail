@@ -1,16 +1,6 @@
 # x402-print-mail
 
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
-[![x402](https://img.shields.io/badge/x402-payment%20protocol-0052ff)](https://x402.org)
-[![USDC on Base + Solana](https://img.shields.io/badge/USDC-Base%20%2B%20Solana-2775ca)](https://x402.org)
-
-> Give an agent an address and a paragraph and it puts paper in someone's mailbox — the proof PDF comes back in the same response.
-
-`POST /letters` takes a recipient, a return address and body copy, and returns the printed proof — a real PDF, base64, **in the 200 body** — with the mail id and the expected delivery date. `POST /postcards` does the same for a 4x6, 6x9 or 6x11 card. Nothing to poll, nothing to download later: you pay, and the artifact is in the response.
-
-## Why x402 for this
-
-Direct mail is the last thing an autonomous agent can't do, and the reason is procurement rather than technology: print APIs want a company, a signed agreement and a funded account before they'll print one page. x402 turns a letter into a $0.05 HTTP call settled in USDC from the agent's own wallet. The mail id and the settlement receipt come back together, so the spend and the thing it bought are linked in one record.
+x402-print-mail is a TypeScript Express service that lets an AI agent send a physical letter or postcard through the Lob print API and pay for it per piece with x402 micropayments (USDC on Base or Solana). The 200 response carries the mail id, the expected delivery date and the proof PDF as base64, so nothing is polled or fetched later. Without a Lob key it still runs: a built-in typesetter renders a real proof PDF and every response is labelled `"source": "fixture"`, and nothing is printed or mailed.
 
 ## Quickstart
 
@@ -18,98 +8,101 @@ Direct mail is the last thing an autonomous agent can't do, and the reason is pr
 git clone https://github.com/nirholas/x402-print-mail
 cd x402-print-mail
 npm install
-npm run dev          # http://localhost:4024
-```
+cp .env.example .env     # optional, see the Solana network note below
+npm run dev              # http://localhost:4024
 
-No configuration needed — the server ships with the suite's receive addresses and a built-in typesetter that lays out and renders a real proof PDF, so the demo works before you have a Lob account. Set `PAY_TO_ADDRESS` / `SOLANA_PAY_TO_ADDRESS` to receive funds yourself.
-
-```bash
-# 1. Unpaid → 402 listing both rails
+# 1. Unpaid: a 402 listing both rails
 curl -i -X POST http://localhost:4024/letters \
   -H 'Content-Type: application/json' \
   -d '{"to":{"name":"Dana Reyes","addressLine1":"1600 Pennsylvania Ave NW","addressCity":"Washington","addressState":"DC","addressZip":"20500"},"from":{"name":"Acme Robotics","addressLine1":"215 Clayton St","addressCity":"San Francisco","addressState":"CA","addressZip":"94117"},"body":"Dear Dana,\n\nYour order shipped today.\n\nSincerely,\nAcme"}'
 
-# 2. Paid, via any x402 client
-npm run client
+# 2. Paid, through an x402 client (see examples/agent-client.ts)
+PRIVATE_KEY=0xYourFundedBaseSepoliaKey npm run client
 ```
+
+Requires Node `^22.20.0 || >=24.5.0`. A browser checkout page is served at `/`, built on the `@three-ws/x402-payment-modal` loaded from a CDN.
 
 ## API
 
 | Route | Price | What you get back |
 |---|---|---|
-| `POST /letters` | **$0.05** | `{mailId, previewPdfBase64, expectedDelivery}` plus page count, carrier, mail class, and the addresses as printed |
-| `POST /postcards` | **$0.03** | `{mailId, previewPdfBase64, expectedDelivery}` for a two-page proof: front artwork, then back with address block and postage box |
-| `GET /health` | free | Liveness, active data source, configured rails |
-| `GET /.well-known/x402` | free | Machine-readable discovery manifest |
+| `POST /letters` | $0.05 | `{ mailId, previewPdfBase64, expectedDelivery, carrier, mailType, pageCount, to, from, payment }`. Body: `to` and `from` addresses (`name`, `addressLine1`, `addressCity`, `addressState`, `addressZip`, optional `company`, `addressLine2`, `addressCountry`), `body` (up to 20,000 characters), optional `color`, `doubleSided`, `mailType` (`usps_first_class` or `usps_standard`), `description` |
+| `POST /postcards` | $0.03 | Same fields for a two-page proof. Body: `to`, `from`, `front` and `back` text (up to 1,000 characters each), optional `size` (`4x6`, `6x9`, `6x11`) |
+| `GET /health` | free | Liveness, `source` (`lob` or `fixture`), `testMode`, active rails |
+| `GET /.well-known/x402` | free | Discovery manifest |
 
-Every paid route returns the purchased artifact **in the 200 body**. Nothing is deferred to a webhook or a later fetch.
+Full reference: [docs/api.md](docs/api.md), [openapi.json](openapi.json), [skill.md](skill.md).
 
-Full reference: [docs/api.md](docs/api.md) · [openapi.json](openapi.json) · [skill.md](skill.md)
+## What the 402 asks for
 
-## How x402 works
+An unpaid request returns `402` with an `accepts` array for both rails: scheme `exact`, USDC with 6 decimals (so $0.05 is `50000` base units), `maxTimeoutSeconds` 60.
 
-```
-  agent                            x402-print-mail                    facilitator
-    │  GET /letters          │                                │
-    ├──────────────────────────────▶│                                │
-    │  402 + accepts[base, solana]  │                                │
-    ◀──────────────────────────────┤                                │
-    │  sign USDC authorization      │                                │
-    │  retry + X-PAYMENT            │                                │
-    ├──────────────────────────────▶│  verify + settle               │
-    │                               ├───────────────────────────────▶│
-    │  200 + artifact               │                                │
-    │  + X-PAYMENT-RESPONSE         │  ◀── tx hash / signature ──────┤
-    ◀──────────────────────────────┤                                │
-```
-
-**Pay in USDC on Base or Solana — your client picks the rail.** The 402 challenge always lists both:
-
-| Rail | Network | Asset | payTo |
+| Rail | Network | How to change | Facilitator (env) |
 |---|---|---|---|
-| EVM | `base-sepolia` (`base` via `NETWORK=base`) | USDC | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` |
-| Solana | `solana` | USDC (SPL) | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
+| EVM | `base-sepolia` | `NETWORK=base` for Base mainnet | `https://x402.org/facilitator` (`FACILITATOR_URL`) |
+| Solana | **`solana` (mainnet), including with the shipped `.env.example`** | `SOLANA_NETWORK=devnet` for `solana-devnet` | `https://facilitator.payai.network` (`SOLANA_FACILITATOR_URL`) |
 
-The Solana rail's `extra.feePayer` is a public facilitator sponsor account that pays the SOL network fee, so a buyer needs only USDC — no SOL for gas. Wallets that sign serialized transactions (Phantom, most agent SDKs) can use the built-in helpers at `POST /api/x402-checkout?action=prepare|encode`.
+The Solana rail is mainnet by default even while the data source is a test fixture, so set `SOLANA_NETWORK=devnet` before paying from a funded wallet. The x402.org facilitator lists only test networks (checked 2026-12-10), which is why the Solana rail uses PayAI. The Solana `extra.feePayer` is the facilitator's sponsor, so a payer needs USDC but no SOL.
 
-## Real backend / API keys
+## Real backend and test mode
 
-This service prints through [Lob](https://lob.com). An account is free and test keys need no payment method.
-
-| Env var | Unlocks |
+| Env var | Effect |
 |---|---|
-| `LOB_API_KEY` | Live Lob rendering, address verification and (with a live key) actual mailing. Test keys start `test_`. |
-| `LOB_BASE_URL` | Point at a different API host — rarely needed. |
+| `LOB_API_KEY` | Unset: built-in fixture typesetter. `test_...` key: Lob validates the address and renders the real proof, but prints and mails nothing. `live_...` key: real mail and real postage. |
+| `LOB_BASE_URL` | Override the Lob API host (default `https://api.lob.com/v1`) |
 
-**Test mode is the default and the safe path.** Lob's test environment validates the address, renders the real proof PDF and returns a real expected-delivery date, but prints and mails nothing. That is exactly the artifact this service sells, so test mode is a first-class path here rather than a degraded one. `testMode` in every response tells you which mode produced it, and the startup banner shouts `LIVE — real mail, real postage` if you configure a `live_` key.
+`testMode` in every response says which mode produced it, and the startup banner prints `LIVE` for a live key. The price per call is fixed ($0.05 or $0.03) and is not derived from Lob's postage and print charges.
 
-**Without a key, everything still works.** The built-in typesetter lays out the letter — return address, #10-window recipient block, wrapped and paginated body, per-page footer — and renders it to a valid PDF with no third-party dependency. Every response is marked `"source": "fixture"`, in the JSON, in the OpenAPI schema and in `skill.md`.
+## Configuration
 
-## Human checkout
+| Variable | Default | Effect |
+|---|---|---|
+| `PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS` | suite demo addresses | Where USDC goes. Set your own to receive it. |
+| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`, mainnet | See above |
+| `FACILITATOR_URL`, `SOLANA_FACILITATOR_URL` | see above | Per-rail facilitators |
+| `SOLANA_FEE_PAYER`, `SOLANA_RPC_URL` | PayAI sponsor, public mainnet RPC | Fee payer and RPC for the browser Solana checkout (`/api/x402-checkout`) |
+| `PUBLIC_BASE_URL` | derived from the request | Base URL in the 402 `resource` field |
+| `PORT` | `4024` | Listen port |
 
-For a browser-facing checkout, drop in [`@three-ws/x402-payment-modal`](https://www.npmjs.com/package/@three-ws/x402-payment-modal) — it reads the 402 challenge and drives the whole connect → sign → settle flow for **both** rails (Phantom on Solana, any injected wallet on EVM), with SIWX re-entry so a returning buyer skips the wallet prompt, and client-side spending caps that stop an agent or a mis-click from over-spending. Reference it from npm or the CDN; it is a separate proprietary package and is never vendored here.
+## Known limitations
 
-## For AI agents
+- **Payment settles before the request is validated.** The paywall verifies and settles, then the handler checks the body (`src/payments.ts`, `settle` then `next()`). A letter or postcard with a missing address field, a body over the length limit or an address Lob rejects (422) is charged and then answered with a 400, and an upstream Lob failure (502, or a proof PDF that cannot be fetched after Lob created the piece) is charged too. There is no refund path.
+- **Fixture mode is not a print service.** The fixture proof comes from a built-in PDF writer that transliterates text to ASCII (`src/pdf.ts`) and the delivery date is computed from a fixed transit table, not from USPS.
+- **A live key spends real money per call**, and the call price does not track Lob's postage.
+- **No automated tests** are included.
 
-- **[`skill.md`](skill.md)** — the agent-facing contract: every endpoint, its price, its response schema, and how to pay. Point your agent at this file.
-- **`GET /.well-known/x402`** — machine-readable discovery ([manifest](public/.well-known/x402)). Lists both rails per resource.
-- **[`examples/mcp-tool.md`](examples/mcp-tool.md)** — expose this service as an MCP tool for Claude in about 30 lines.
-- **[`examples/agent-client.ts`](examples/agent-client.ts)** — a complete paid call with `x402-fetch`, printing the artifact and the decoded settlement receipt.
-- **Discovery/listing** — indexable by [x402scan.com](https://x402scan.com), the [x402 Bazaar](https://x402.org), and [agentic.market](https://agentic.market). Deploy, then submit your public base URL; all three read `/.well-known/x402`.
+## FAQ
+
+### What does x402-print-mail do?
+It exposes two paid HTTP endpoints, `POST /letters` and `POST /postcards`. Each takes addresses and text, creates a mail piece (a Lob test or live piece, or a local fixture) and returns the proof PDF with the mail id and expected delivery date in the response body.
+
+### Does it really mail anything?
+Only with a `live_` Lob key. With no key the proof is generated locally and nothing is sent. With a `test_` key Lob renders the proof and mails nothing. Check `source` and `testMode` in the response.
+
+### How much does it cost?
+$0.05 per letter and $0.03 per postcard in USDC, quoted in the 402 on both rails. This is the x402 charge only; if you configure a live Lob key you are also billed by Lob.
+
+### Which payment networks work?
+USDC on Base (`base-sepolia` by default, `base` for mainnet) and on Solana (`solana` mainnet by default, `solana-devnet` with `SOLANA_NETWORK=devnet`). The client picks the rail from the `accepts` array.
+
+### What happens if my address is wrong?
+The request is rejected with a 400 (`invalid_address`, `missing_body`, `body_too_long` or `invalid_mail_piece`), but payment has already settled, so validate the address and text first.
+
+### What sizes and mail classes are supported?
+Letters go out first class or standard (`mailType`), single or double sided, black and white or colour. Postcards come in 4x6, 6x9 and 6x11. Anything else falls back to the default (4x6, first class).
+
+### How does an AI agent call it?
+Read [skill.md](skill.md) or `GET /.well-known/x402`, then use an x402 client library so the 402, signature and retry are automatic. [examples/agent-client.ts](examples/agent-client.ts) shows a full paid call and [examples/mcp-tool.md](examples/mcp-tool.md) wraps it as an MCP tool.
 
 ## Docs
 
-<https://nirholas.github.io/x402-print-mail/> — [tutorial](docs/tutorial.md) · [API reference](docs/api.md) · [for agents](docs/agents.md)
+Site: **https://nirholas.github.io/x402-print-mail/** ([tutorial](docs/tutorial.md), [API](docs/api.md), [agents](docs/agents.md)). Part of the [x402 Suite](https://github.com/nirholas/x402-suite).
 
-## Support
-
-nichxbt@gmail.com
+Support: nichxbt@gmail.com
 
 ## License
 
-Apache-2.0 — see [LICENSE](LICENSE).
-
-Part of the [x402 Suite](https://github.com/nirholas/x402-suite).
+Apache-2.0, see [LICENSE](LICENSE).
 
 ## Star History
 

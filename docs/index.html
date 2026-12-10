@@ -3,8 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>x402-print-mail — Give an agent an address and a paragraph and it puts paper in someone's mailbox — the proof PDF comes back in the same response.</title>
-<meta name="description" content="Agents send physical letters and postcards via Lob's test environment — preview PDF returned in-response Paid per request with x402 micropayments — USDC on Base or Solana.">
+<title>x402-print-mail: send letters and postcards from an AI agent, paid with x402</title>
+<meta name="description" content="x402-print-mail is a TypeScript Express service that lets an AI agent send a physical letter or postcard through Lob and pay per piece in USDC on Base or Solana, with the proof PDF returned in the response. Fixture and Lob test modes mail nothing.">
+<link rel="canonical" href="https://nirholas.github.io/x402-print-mail/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="x402-print-mail">
+<meta property="og:title" content="x402-print-mail: send letters and postcards from an AI agent, paid with x402">
+<meta property="og:description" content="x402-print-mail is a TypeScript Express service that lets an AI agent send a physical letter or postcard through Lob and pay per piece in USDC on Base or Solana, with the proof PDF returned in the response. Fixture and Lob test modes mail nothing.">
+<meta property="og:url" content="https://nirholas.github.io/x402-print-mail/">
+<meta property="og:image" content="https://nirholas.github.io/x402-print-mail/og.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="x402-print-mail: send letters and postcards from an AI agent, paid with x402">
+<meta name="twitter:description" content="x402-print-mail is a TypeScript Express service that lets an AI agent send a physical letter or postcard through Lob and pay per piece in USDC on Base or Solana, with the proof PDF returned in the response. Fixture and Lob test modes mail nothing.">
+<meta name="twitter:image" content="https://nirholas.github.io/x402-print-mail/og.svg">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "x402-print-mail",
+  "description": "x402-print-mail is a TypeScript Express service that lets an AI agent send a physical letter or postcard through Lob and pay per piece in USDC on Base or Solana, with the proof PDF returned in the response. Fixture and Lob test modes mail nothing.",
+  "url": "https://nirholas.github.io/x402-print-mail/",
+  "codeRepository": "https://github.com/nirholas/x402-print-mail",
+  "programmingLanguage": "TypeScript",
+  "runtimePlatform": "Node.js",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "author": {
+    "@type": "Person",
+    "name": "nirholas",
+    "url": "https://github.com/nirholas"
+  }
+}</script>
 <style>
   :root {
     --accent: #0052ff;
@@ -70,7 +98,7 @@
 <header class="hero">
   <div class="badge">x402 · USDC on Base + Solana</div>
   <h1>x402-print-mail</h1>
-  <p class="tagline">Give an agent an address and a paragraph and it puts paper in someone's mailbox — the proof PDF comes back in the same response.</p>
+  <p class="tagline">Give an agent an address and a paragraph and it puts paper in someone's mailbox - the proof PDF comes back in the same response.</p>
   <div class="cta">
     <a class="btn primary" href="https://github.com/nirholas/x402-print-mail">GitHub</a>
     <a class="btn ghost" href="tutorial.md">Tutorial</a>
@@ -93,7 +121,7 @@ npm run dev   <span style="color:#7d8a9c"># http://localhost:4024</span></code><
       <tr><td><code>GET /.well-known/x402</code></td><td>free</td><td>Machine-readable discovery manifest</td></tr>
     </table>
   </div>
-  <p>Every paid route returns the purchased artifact <strong>in the 200 body</strong> — nothing is deferred to a webhook or a second fetch.</p>
+  <p>Every paid route returns the purchased artifact <strong>in the 200 body</strong> - nothing is deferred to a webhook or a second fetch.</p>
 </section>
 
 <section>
@@ -111,11 +139,11 @@ npm run dev   <span style="color:#7d8a9c"># http://localhost:4024</span></code><
 
 <section>
   <h2>Two rails, one challenge</h2>
-  <p>Pay in USDC on Base or Solana — your client picks. The 402 body always lists both.</p>
+  <p>Pay in USDC on Base or Solana - your client picks. The 402 body always lists both.</p>
   <div class="rails">
     <div class="rail">
       <h3>EVM · Base</h3>
-      <p>USDC on <code>base-sepolia</code> (or <code>base</code>). The wallet signs an EIP-3009 authorization locally — no server round-trip.</p>
+      <p>USDC on <code>base-sepolia</code> (or <code>base</code>). The wallet signs an EIP-3009 authorization locally - no server round-trip.</p>
       <div class="addr">0x40252CFDF8B20Ed757D61ff157719F33Ec332402</div>
     </div>
     <div class="rail">
@@ -134,7 +162,7 @@ import { wrapFetchWithPayment } from "x402-fetch";
 
 const payFetch = wrapFetchWithPayment(fetch, privateKeyToAccount(process.env.PRIVATE_KEY));
 
-// Send a letter — $0.05
+// Send a letter - $0.05
 const letter = await (await payFetch("http://localhost:4024/letters", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -143,7 +171,7 @@ const letter = await (await payFetch("http://localhost:4024/letters", {
 
 writeFileSync("letter.pdf", Buffer.from(letter.previewPdfBase64, "base64"));
 console.log(letter.mailId, "arrives by", letter.expectedDelivery);</code></pre>
-  <p>Live printing runs through [Lob](https://lob.com) when `LOB_API_KEY` is set. Without it, the service typesets and renders the proof itself — a genuine, paginated PDF with the address block, body copy and a footer marking it a preview — and labels every response `"source": "fixture"` with `"testMode": true`. Expected delivery dates use the same USPS First-Class business-day math Lob quotes. Nothing is printed or mailed in either mode unless you supply a **live** Lob key.</p>
+  <p>Live printing runs through [Lob](https://lob.com) when `LOB_API_KEY` is set. Without it, the service typesets and renders the proof itself - a genuine, paginated PDF with the address block, body copy and a footer marking it a preview - and labels every response `"source": "fixture"` with `"testMode": true`. Expected delivery dates use the same USPS First-Class business-day math Lob quotes. Nothing is printed or mailed in either mode unless you supply a **live** Lob key.</p>
 </section>
 
 <section>

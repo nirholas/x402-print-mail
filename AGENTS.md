@@ -4,39 +4,42 @@ Operating notes for AI coding agents (Claude Code, Codex, Cursor, Copilot and ot
 
 ## What this repository is
 
-Agents send physical letters and postcards via Lob's test environment - preview PDF returned in-response
+x402-print-mail is a TypeScript Express service that sends physical letters and postcards through Lob behind a dual-rail x402 paywall (USDC on Base or Solana). Two routes are paid: `POST /letters` ($0.05) and `POST /postcards` ($0.03). The proof PDF comes back base64 in the response. With no `LOB_API_KEY` it renders a fixture proof locally and mails nothing; a `test_` key mails nothing either; only a `live_` key mails real paper.
 
 - Homepage: https://nirholas.github.io/x402-print-mail/
 - Source: https://github.com/nirholas/x402-print-mail
-- Primary language: TypeScript
+- Language: TypeScript, Node `^22.20.0 || >=24.5.0`, port 4024
 - License: Apache License 2.0 (see the LICENSE file)
 
 ## Repository layout
 
-- `docs/`
-- `examples/`
-- `public/`
-- `src/`
-- `README.md`
-- `LICENSE`
-- `package.json`
+- `src/server.ts`: Express app, price table, free and paid routes
+- `src/payments.ts`: dual-rail x402 paywall (per-rail facilitator; verifies and settles before the handler runs; Solana is mainnet unless `SOLANA_NETWORK=devnet`)
+- `src/service.ts`: validation and the Lob or fixture path for letters and postcards
+- `src/lob.ts`: Lob API adapter (used when `LOB_API_KEY` is set); `src/fixtures.ts`, `src/pdf.ts`: fixture mail ids, delivery dates and the PDF writer
+- `src/schemas.ts`: route schemas copied into each 402
+- `public/`: browser checkout demo, `/.well-known/x402`, `favicon.svg`, `og.svg`; `docs/`: GitHub Pages site (legacy build from `main:/docs`)
+- `examples/`: agent client and MCP walkthrough; `plugins/`: Claude Code plugin and skill
+- `skill.md`, `openapi.json`, `llms.txt`, `llms-full.txt`: agent-facing docs, keep them in step with `src/`
+- `vendor/bigint-buffer`: patched dependency referenced from `package.json` overrides
 
 ## Setup
 
 ```bash
 npm install
+cp .env.example .env
 ```
 
 ## Commands
 
 | Task | Command |
 |---|---|
-| dev | `npm run dev` |
-| start | `npm start` |
+| dev server | `npm run dev` |
 | build | `npm run build` |
-| typecheck | `npm run typecheck` |
+| start built server | `npm start` |
+| example paid client | `PRIVATE_KEY=0x... npm run client` |
 
-Run the test and lint commands above before you consider a change finished. If a command fails on code you did not touch, say so in your report instead of silently skipping it.
+There is no test suite and no lint script. Run `npm run build` (tsc) before finishing a change. Never put a `live_` Lob key in a shared or committed environment: every paid call mails real paper.
 
 ## Conventions
 

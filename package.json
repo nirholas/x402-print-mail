@@ -1,7 +1,7 @@
 {
   "name": "x402-print-mail",
   "version": "0.1.0",
-  "description": "Agents send physical letters and postcards via Lob's test environment — preview PDF returned in-response",
+  "description": "Agents send physical letters and postcards through Lob with the proof PDF in the response, paid per piece with x402 USDC on Base or Solana. Runs in fixture or Lob test mode by default.",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
   "type": "module",
@@ -27,7 +27,11 @@
     "letters",
     "postcards",
     "print",
-    "physical-mail"
+    "physical-mail",
+    "typescript",
+    "express",
+    "paywall",
+    "lob-api"
   ],
   "scripts": {
     "dev": "tsx src/server.ts",
