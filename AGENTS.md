@@ -14,7 +14,7 @@ x402-print-mail is a TypeScript Express service that sends physical letters and 
 ## Repository layout
 
 - `src/server.ts`: Express app, price table, free and paid routes
-- `src/payments.ts`: dual-rail x402 paywall (per-rail facilitator; verifies and settles before the handler runs; Solana is mainnet unless `SOLANA_NETWORK=devnet`)
+- `src/payments.ts`: dual-rail x402 v2 paywall on `src/x402.ts` (the shared protocol layer on the official `@x402/*` packages). One facilitator settles both rails; Base defaults to Base Sepolia and Solana follows it (Devnet). It settles after the handler answers below 400, or before the handler for routes marked `settleFirst`; both mail routes are `settleFirst`, because a mailed piece cannot be recalled.
 - `src/service.ts`: validation and the Lob or fixture path for letters and postcards
 - `src/lob.ts`: Lob API adapter (used when `LOB_API_KEY` is set); `src/fixtures.ts`, `src/pdf.ts`: fixture mail ids, delivery dates and the PDF writer
 - `src/schemas.ts`: route schemas copied into each 402

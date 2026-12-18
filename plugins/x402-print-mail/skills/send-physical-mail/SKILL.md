@@ -19,7 +19,7 @@ cd x402-print-mail && npm install
 npm run dev        # tsx src/server.ts, listens on :4024 (PORT overrides)
 ```
 
-Environment (see `.env.example`): `LOB_API_KEY` (unset gives labelled fixtures; a `test_` key renders proofs without mailing; a `live_` key mails real paper), `LOB_BASE_URL` (default `https://api.lob.com/v1`). Payment settings: `PAY_TO_ADDRESS` (Base receive address), `SOLANA_PAY_TO_ADDRESS`, `NETWORK` (`base-sepolia` default, or `base`), `SOLANA_NETWORK`, `FACILITATOR_URL`, `PUBLIC_BASE_URL`. Set your own pay-to addresses to be paid yourself. `npm run build` then `npm start` runs the compiled server.
+Environment (see `.env.example`): `LOB_API_KEY` (unset gives labelled fixtures; a `test_` key renders proofs without mailing; a `live_` key mails real paper), `LOB_BASE_URL` (default `https://api.lob.com/v1`). Payment settings: `PAY_TO_ADDRESS` (Base receive address), `SOLANA_PAY_TO_ADDRESS`, `NETWORK` (`base-sepolia` default, or `base`; Solana follows it: Devnet or mainnet), `SOLANA_NETWORK`, `FACILITATOR_URL` (one facilitator for both rails), `PUBLIC_BASE_URL`. Set your own pay-to addresses to be paid yourself. `npm run build` then `npm start` runs the compiled server.
 
 ## Routes
 
@@ -31,7 +31,7 @@ Environment (see `.env.example`): `LOB_API_KEY` (unset gives labelled fixtures; 
 
 ## Paying
 
-An unpaid request to a paid route returns 402 with an `accepts` array listing both rails (USDC on Base or Solana). Sign the entry your wallet supports and retry with the base64 `X-PAYMENT` header. The settlement receipt is in the `X-PAYMENT-RESPONSE` header. The reference client is `examples/agent-client.ts` (`npm run client`), which uses `x402-fetch` with `PRIVATE_KEY` for a Base Sepolia wallet and `BASE_URL` (default `http://localhost:4024`).
+The service speaks x402 v2. An unpaid request to a paid route returns 402 with a `PAYMENT-REQUIRED` header (and the same JSON body) whose `accepts` array lists both rails (USDC on Base or Solana, CAIP-2 network ids). Sign the entry your wallet supports and retry with the base64 `PAYMENT-SIGNATURE` header. The settlement receipt is in the `PAYMENT-RESPONSE` header. Both routes settle the payment before the piece goes to Lob, so a request rejected after payment (bad address, text too long) is still charged. The reference client is `examples/agent-client.ts` (`npm run client`), which uses `@x402/fetch` with `PRIVATE_KEY` for a Base Sepolia wallet and `PRINT_MAIL_URL` (default `http://localhost:4024`).
 
 With a `live_` Lob key this service mails real paper that cannot be recalled. Confirm the recipient address, the copy and the price with the user before any paid call, and prefer a `test_` key until they say otherwise.
 

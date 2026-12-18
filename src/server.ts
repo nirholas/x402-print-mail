@@ -13,6 +13,7 @@ import {
   type RoutePrices,
 } from "./payments.js";
 import { ROUTE_SCHEMAS } from "./schemas.js";
+import { facilitatorUrl, liveManifest } from "./x402.js";
 import {
   activeSource,
   sendLetter,
@@ -30,8 +31,13 @@ const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 // openapi.json (`src/schemas.ts`) and republished inside the 402 challenge, so
 // an agent that has only ever seen a 402 still knows how to call the route.
 const PRICES: RoutePrices = {
-  "POST /letters": { price: "$0.05", ...ROUTE_SCHEMAS["POST /letters"] },
-  "POST /postcards": { price: "$0.03", ...ROUTE_SCHEMAS["POST /postcards"] },
+  // Both routes settle before the handler: they hand a mail piece to Lob,
+  // which prints and mails it on the operator's account and cannot be
+  // recalled, so the payment must have moved first. A request the handler
+  // then rejects (bad address, text too long, Lob 422) is charged.
+  "POST /letters": { price: "$0.05", settleFirst: true, ...ROUTE_SCHEMAS["POST /letters"] },
+  // See above: settles before the postcard is handed to Lob.
+  "POST /postcards": { price: "$0.03", settleFirst: true, ...ROUTE_SCHEMAS["POST /postcards"] },
 };
 
 const app = express();
@@ -50,9 +56,13 @@ app.get("/health", (_req, res) => {
   });
 });
 
-app.get("/.well-known/x402", (_req, res) => {
-  const manifest = JSON.parse(readFileSync(path.join(PUBLIC_DIR, ".well-known", "x402"), "utf8"));
-  res.type("application/json").json(manifest);
+// Discovery manifest with the live rails (networks, payTo, facilitator).
+const manifest = JSON.parse(readFileSync(path.join(PUBLIC_DIR, ".well-known", "x402"), "utf8")) as Record<
+  string,
+  unknown
+>;
+app.get("/.well-known/x402", async (_req, res) => {
+  res.type("application/json").send(JSON.stringify(await liveManifest(manifest), null, 2));
 });
 
 app.use(express.static(PUBLIC_DIR, { dotfiles: "allow" }));
@@ -107,8 +117,9 @@ app.listen(port, () => {
   );
   console.log("  payment rails:");
   for (const rail of activeRails()) {
-    console.log(`    ${rail.rail.padEnd(7)} ${rail.network.padEnd(14)} → ${rail.payTo}`);
+    console.log(`    ${rail.rail.padEnd(7)} ${rail.network.padEnd(40)} → ${rail.payTo}`);
   }
+  console.log(`  facilitator: ${facilitatorUrl()}`);
   if (usingSuiteDefaultPayTo()) {
     console.log(
       "  note: using suite default payTo — set PAY_TO_ADDRESS/SOLANA_PAY_TO_ADDRESS to receive funds yourself",

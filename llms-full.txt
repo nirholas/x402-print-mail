@@ -12,7 +12,7 @@ x402-print-mail is a TypeScript Express service that lets an AI agent send a phy
 git clone https://github.com/nirholas/x402-print-mail
 cd x402-print-mail
 npm install
-cp .env.example .env     # optional, see the Solana network note below
+cp .env.example .env     # optional, every value has a default
 npm run dev              # http://localhost:4024
 
 # 1. Unpaid: a 402 listing both rails
@@ -39,14 +39,14 @@ Full reference: [docs/api.md](docs/api.md), [openapi.json](openapi.json), [skill
 
 ## What the 402 asks for
 
-An unpaid request returns `402` with an `accepts` array for both rails: scheme `exact`, USDC with 6 decimals (so $0.05 is `50000` base units), `maxTimeoutSeconds` 60.
+The service speaks x402 v2. An unpaid request returns `402` with the `PaymentRequired` object in the `PAYMENT-REQUIRED` header (base64) and as the JSON body. Its `accepts` array has both rails: scheme `exact`, a CAIP-2 network id, USDC with 6 decimals in `amount` (so $0.05 is `50000` atomic units), `maxTimeoutSeconds` 120. `extensions.bazaar` describes how to call the route. The client retries with a `PAYMENT-SIGNATURE` header and gets the settlement back in `PAYMENT-RESPONSE`; v1 clients that send `X-PAYMENT` get a 402 asking them to upgrade.
 
-| Rail | Network | How to change | Facilitator (env) |
-|---|---|---|---|
-| EVM | `base-sepolia` | `NETWORK=base` for Base mainnet | `https://x402.org/facilitator` (`FACILITATOR_URL`) |
-| Solana | **`solana` (mainnet), including with the shipped `.env.example`** | `SOLANA_NETWORK=devnet` for `solana-devnet` | `https://facilitator.payai.network` (`SOLANA_FACILITATOR_URL`) |
+| Rail | Default network | How to change |
+|---|---|---|
+| EVM | `eip155:84532` (Base Sepolia) | `NETWORK=base` (or `eip155:8453`) for Base mainnet |
+| Solana | follows `NETWORK`: `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (Devnet) with Base Sepolia, `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (mainnet) with Base | `SOLANA_NETWORK=devnet` or `mainnet-beta` (or a CAIP-2 id) |
 
-The Solana rail is mainnet by default even while the data source is a test fixture, so set `SOLANA_NETWORK=devnet` before paying from a funded wallet. The x402.org facilitator lists only test networks (checked 2026-12-10), which is why the Solana rail uses PayAI. The Solana `extra.feePayer` is the facilitator's sponsor, so a payer needs USDC but no SOL.
+Both rails default to testnets. One facilitator, `FACILITATOR_URL`, settles both: it defaults to `https://x402.org/facilitator` when both rails are testnets (it settles only Base Sepolia and Solana Devnet) and to `https://facilitator.payai.network` otherwise (free, no key). At startup the server reads the facilitator's `/supported` list and leaves out any rail it cannot settle. The Solana `extra.feePayer` comes from that list too, so a payer needs USDC but no SOL. `GET /.well-known/x402` lists the rails the running server accepts.
 
 ## Real backend and test mode
 
@@ -62,15 +62,15 @@ The Solana rail is mainnet by default even while the data source is a test fixtu
 | Variable | Default | Effect |
 |---|---|---|
 | `PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS` | suite demo addresses | Where USDC goes. Set your own to receive it. |
-| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`, mainnet | See above |
-| `FACILITATOR_URL`, `SOLANA_FACILITATOR_URL` | see above | Per-rail facilitators |
-| `SOLANA_FEE_PAYER`, `SOLANA_RPC_URL` | PayAI sponsor, public mainnet RPC | Fee payer and RPC for the browser Solana checkout (`/api/x402-checkout`) |
+| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`; Solana follows `NETWORK` (Devnet) | See above |
+| `FACILITATOR_URL` | x402.org on testnets, PayAI on mainnet | One facilitator for both rails |
+| `SOLANA_RPC_URL` | public mainnet RPC | RPC for the browser Solana checkout (`/api/x402-checkout`) |
 | `PUBLIC_BASE_URL` | derived from the request | Base URL in the 402 `resource` field |
 | `PORT` | `4024` | Listen port |
 
 ## Known limitations
 
-- **Payment settles before the request is validated.** The paywall verifies and settles, then the handler checks the body (`src/payments.ts`, `settle` then `next()`). A letter or postcard with a missing address field, a body over the length limit or an address Lob rejects (422) is charged and then answered with a 400, and an upstream Lob failure (502, or a proof PDF that cannot be fetched after Lob created the piece) is charged too. There is no refund path.
+- **Payment settles before the request is validated.** Both routes are marked `settleFirst` in `src/server.ts`: the paywall verifies and settles, then the handler checks the body and hands the piece to Lob. This is deliberate, because a mailed piece cannot be recalled and a live key spends the operator's money, so the payment has to move first. The cost is that a letter or postcard with a missing address field, a body over the length limit or an address Lob rejects (422) is charged and then answered with a 400, and an upstream Lob failure (502, or a proof PDF that cannot be fetched after Lob created the piece) is charged too. There is no refund path. A payment that verifies but fails to settle gets a 402 and nothing is mailed.
 - **Fixture mode is not a print service.** The fixture proof comes from a built-in PDF writer that transliterates text to ASCII (`src/pdf.ts`) and the delivery date is computed from a fixed transit table, not from USPS.
 - **A live key spends real money per call**, and the call price does not track Lob's postage.
 - **No automated tests** are included.
@@ -87,7 +87,7 @@ Only with a `live_` Lob key. With no key the proof is generated locally and noth
 $0.05 per letter and $0.03 per postcard in USDC, quoted in the 402 on both rails. This is the x402 charge only; if you configure a live Lob key you are also billed by Lob.
 
 ### Which payment networks work?
-USDC on Base (`base-sepolia` by default, `base` for mainnet) and on Solana (`solana` mainnet by default, `solana-devnet` with `SOLANA_NETWORK=devnet`). The client picks the rail from the `accepts` array.
+USDC on Base (Base Sepolia, `eip155:84532`, by default; `NETWORK=base` for mainnet) and on Solana (Devnet by default; mainnet when `NETWORK=base`), through one facilitator. The client picks the rail from the `accepts` array. Any x402 v2 client works, for example `@x402/fetch` as used in `examples/agent-client.ts`.
 
 ### What happens if my address is wrong?
 The request is rejected with a 400 (`invalid_address`, `missing_body`, `body_too_long` or `invalid_mail_piece`), but payment has already settled, so validate the address and text first.

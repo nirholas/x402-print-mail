@@ -2,7 +2,7 @@
 
 Base URL: `http://localhost:4024` locally, or your deployment's origin.
 
-All paid routes answer `402` when called without an `X-PAYMENT` header, and the 402 body lists **both** payment rails. See [tutorial.md](tutorial.md) for the end-to-end flow and [agents.md](agents.md) for the agent integration.
+All paid routes answer `402` when called without a `PAYMENT-SIGNATURE` header. The service speaks x402 v2: the 402 carries the `PaymentRequired` object in the `PAYMENT-REQUIRED` header (base64) and as the body, and lists **both** payment rails. See [tutorial.md](tutorial.md) for the end-to-end flow and [agents.md](agents.md) for the agent integration.
 
 ---
 
@@ -59,7 +59,7 @@ node -e 'require("fs").writeFileSync("letter.pdf",Buffer.from(require("./letter.
 
 ### Response `200`
 
-`{mailId, previewPdfBase64, expectedDelivery}` plus page count, carrier, mail class, and the addresses as printed. The `payment` field mirrors the `X-PAYMENT-RESPONSE` header.
+`{mailId, previewPdfBase64, expectedDelivery}` plus page count, carrier, mail class, and the addresses as printed. This route settles the payment **before** it runs, so the `payment` field carries the settled `transaction`, and an error below is still charged.
 
 ```json
 {
@@ -98,7 +98,7 @@ node -e 'require("fs").writeFileSync("letter.pdf",Buffer.from(require("./letter.
   "payment": {
     "success": true,
     "rail": "evm",
-    "network": "base-sepolia",
+    "network": "eip155:84532",
     "transaction": "0x9c1f…",
     "payer": "0xA11ce…",
     "amount": "50000",
@@ -163,7 +163,7 @@ curl -s -X POST http://localhost:4024/postcards \
 
 ### Response `200`
 
-`{mailId, previewPdfBase64, expectedDelivery}` for a two-page proof: front artwork, then back with address block and postage box. The `payment` field mirrors the `X-PAYMENT-RESPONSE` header.
+`{mailId, previewPdfBase64, expectedDelivery}` for a two-page proof: front artwork, then back with address block and postage box. This route settles the payment **before** it runs, so the `payment` field carries the settled `transaction`, and an error below is still charged.
 
 ```json
 {
@@ -202,11 +202,11 @@ curl -s -X POST http://localhost:4024/postcards \
   "payment": {
     "success": true,
     "rail": "solana",
-    "network": "solana",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
     "transaction": "5xkQ…",
     "payer": "9wFh…",
     "amount": "30000",
-    "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
     "resource": "http://localhost:4024/postcards"
   }
 }
@@ -228,15 +228,15 @@ curl -s -X POST http://localhost:4024/postcards \
   "service": "x402-print-mail",
   "source": "fixture",
   "rails": [
-    { "rail": "evm", "network": "base-sepolia" },
-    { "rail": "solana", "network": "solana" }
+    { "rail": "evm", "network": "eip155:84532" },
+    { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1" }
   ]
 }
 ```
 
 ### `GET /.well-known/x402`
 
-The discovery manifest. Every resource entry carries its price and an `accepts` array with both rails. This is what [x402scan.com](https://x402scan.com), the x402 Bazaar and [agentic.market](https://agentic.market) index.
+The discovery manifest, built from the running server's config. Every resource entry carries its price and an `accepts` array with both rails (CAIP-2 networks). This is what [x402scan.com](https://x402scan.com), the x402 Bazaar and [agentic.market](https://agentic.market) index.
 
 ---
 
@@ -244,19 +244,22 @@ The discovery manifest. Every resource entry carries its price and an `accepts` 
 
 ```json
 {
-  "x402Version": 1,
-  "error": "X-PAYMENT header is required",
+  "x402Version": 2,
+  "error": "PAYMENT-SIGNATURE header is required",
+  "resource": {
+    "url": "http://localhost:4024/letters",
+    "description": "Send a physical letter — proof PDF and expected delivery date returned in-response",
+    "mimeType": "application/json",
+    "serviceName": "x402-print-mail"
+  },
   "accepts": [
     {
       "scheme": "exact",
-      "network": "base-sepolia",
-      "maxAmountRequired": "50000",
-      "resource": "http://localhost:4024/letters",
-      "description": "Send a physical letter and get the printed proof back in the response.",
-      "mimeType": "application/json",
-      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
-      "maxTimeoutSeconds": 60,
+      "network": "eip155:84532",
+      "amount": "50000",
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
+      "maxTimeoutSeconds": 120,
       "extra": {
         "name": "USDC",
         "version": "2"
@@ -264,45 +267,40 @@ The discovery manifest. Every resource entry carries its price and an `accepts` 
     },
     {
       "scheme": "exact",
-      "network": "solana",
-      "maxAmountRequired": "50000",
-      "resource": "http://localhost:4024/letters",
-      "description": "Send a physical letter and get the printed proof back in the response.",
-      "mimeType": "application/json",
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      "amount": "50000",
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "maxTimeoutSeconds": 60,
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "maxTimeoutSeconds": 120,
       "extra": {
-        "name": "USD Coin",
-        "decimals": 6,
-        "feePayer": "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4",
-        "amount": "50000"
+        "feePayer": "<the facilitator's fee payer>"
       }
     }
-  ]
+  ],
+  "extensions": { "bazaar": { "info": { "input": { … }, "output": { … } }, "schema": { … } } }
 }
 ```
+
+The `PAYMENT-REQUIRED` header is the base64 of the same object. Networks are CAIP-2 ids: `eip155:84532` is Base Sepolia and `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` is Solana Devnet (the defaults); with `NETWORK=base` they are `eip155:8453` and `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`. `extensions.bazaar` describes how to call the route and what it returns.
 
 Amounts are USDC atomic units (6 decimals): `"2000"` is `$0.002`.
 
 ## Settlement receipt
 
-Successful paid responses carry `X-PAYMENT-RESPONSE`, base64 JSON:
+Successful paid responses carry `PAYMENT-RESPONSE`, the facilitator's settlement as base64 JSON:
 
 ```json
 {
   "success": true,
-  "rail": "evm",
-  "network": "base-sepolia",
   "transaction": "0x…",
-  "payer": "0x…",
-  "amount": "50000",
-  "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-  "resource": "http://localhost:4024/letters"
+  "network": "eip155:84532",
+  "payer": "0x…"
 }
 ```
 
-The same object is echoed in the response body's `payment` field, so an agent that only reads JSON still gets its receipt.
+The response body's `payment` field holds the payment as the route saw it (`rail`, `network`, `payer`, `amount`, `asset`, `resource`, `transaction`). On routes that settle first, it is the settled hash.
+
+If settlement fails, the answer is a 402 (with the failed settlement in `PAYMENT-RESPONSE`) and no artifact.
 
 ## Error codes
 
@@ -315,5 +313,5 @@ The same object is echoed in the response body's `payment` field, so an agent th
 | `preview_unavailable` | 502 | Lob created the piece but the proof PDF could not be fetched — the message says where to retrieve it |
 | `upstream_error` | 502 | The Lob API was unreachable or returned an unexpected error |
 | `no_payment_rail` | 500 | Neither rail is configured on this instance |
-| `facilitator_unreachable` | 502 | The rail's facilitator could not be reached to verify the payment |
-| `settlement_error` | 502 | The payment verified but settlement failed — you were not charged |
+| `facilitator_unreachable` | 502 | The facilitator could not be reached to verify the payment |
+| `settlement_error` | 502 | Routes that settle first: the payment verified but the facilitator could not be reached to settle it; the route did not run |
